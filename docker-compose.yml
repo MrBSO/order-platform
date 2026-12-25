@@ -19,3 +19,6 @@ services:
       CLICKHOUSE_USER: app
       CLICKHOUSE_PASSWORD: app
     ports: ["8123:8123"]
+  order-service:
+    build: ./services/order
+    ports: ["8080:8080"]
