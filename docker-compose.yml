@@ -2,6 +2,8 @@ services:
   mongo:
     image: mongo:7.0
     ports: ["27017:27017"]
+    volumes:
+      - ./db/mongo:/docker-entrypoint-initdb.d
   kafka:
     image: apache/kafka:3.9.0
     environment:
@@ -19,6 +21,12 @@ services:
       CLICKHOUSE_USER: app
       CLICKHOUSE_PASSWORD: app
     ports: ["8123:8123"]
+    volumes:
+      - ./db/clickhouse:/docker-entrypoint-initdb.d
   order-service:
     build: ./services/order
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+    depends_on: [mongo]
+    restart: on-failure
     ports: ["8080:8080"]

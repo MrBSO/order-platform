@@ -5,7 +5,7 @@
 ## Этапы
 - [x] 1. Анализ предметной области
 - [x] 2. Архитектура и границы сервисов
-- [ ] 3. Структура баз данных
+- [x] 3. Структура баз данных
 - [ ] 4. Backend-сервисы (начат order-service)
 - [ ] 5. События Kafka и ClickHouse
 - [ ] 6. Frontend
@@ -17,6 +17,8 @@
     docker compose up --build
 
 ## Проверка
+ID берётся из ответа на создание заказа.
+
     curl -X POST localhost:8080/orders -d '{"clientId":1,"items":[{"productId":1,"qty":2}]}'
-    curl -X POST localhost:8080/orders/1/status -d '{"status":"RESERVED"}'
-    curl localhost:8080/orders/1
+    curl -X POST localhost:8080/orders/ID/status -d '{"status":"RESERVED"}'
+    curl localhost:8080/orders/ID
