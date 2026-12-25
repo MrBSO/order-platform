@@ -8,7 +8,8 @@
 | orders | _id, clientId, items[{productId, qty}], status, history[{status, at}] | order |
 | products | _id, name, price | inventory |
 | warehouses | _id, address | inventory |
-| stock | productId, warehouseId, total, reserved | inventory |
+| stock | productId, warehouseId, available, reserved | inventory |
+| reservations | _id (id заказа), status, items[{productId, warehouseId, qty}] | inventory |
 | executors | _id, name | delivery |
 | shipments | _id, orderId, executorId, status, events[{place, at}] | delivery |
 

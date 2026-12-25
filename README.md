@@ -22,3 +22,7 @@ ID берётся из ответа на создание заказа.
     curl -X POST localhost:8080/orders -d '{"clientId":1,"items":[{"productId":1,"qty":2}]}'
     curl -X POST localhost:8080/orders/ID/status -d '{"status":"RESERVED"}'
     curl localhost:8080/orders/ID
+
+## inventory-service (порт 8081)
+POST /products, POST /warehouses, PUT /stock, GET /stock,
+POST /reservations, DELETE /reservations/{id заказа}.
