@@ -11,7 +11,7 @@
 | stock | productId, warehouseId, available, reserved | inventory |
 | reservations | _id (id заказа), status, items[{productId, warehouseId, qty}] | inventory |
 | executors | _id, name | delivery |
-| shipments | _id, orderId, executorId, status, events[{place, at}] | delivery |
+| shipments | _id (id заказа), executorId, status, events[{place, at}] | delivery |
 
 Состав заказа и история лежат внутри документа заказа: они читаются вместе с ним.
 

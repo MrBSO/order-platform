@@ -26,3 +26,6 @@ ID берётся из ответа на создание заказа.
 ## inventory-service (порт 8081)
 POST /products, POST /warehouses, PUT /stock, GET /stock,
 POST /reservations, DELETE /reservations/{id заказа}.
+
+## delivery-service (порт 8082)
+POST /executors, POST /shipments, GET /shipments/{id}, POST /shipments/{id}/events.
