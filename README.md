@@ -8,8 +8,8 @@
 - [x] 3. Структура баз данных
 - [ ] 4. Backend-сервисы (начат order-service)
 - [x] 5. События Kafka и ClickHouse
-- [ ] 6. Frontend
-- [ ] 7. Контейнеризация
+- [x] 6. Frontend
+- [x] 7. Контейнеризация
 - [ ] 8. Испытания и отказы
 - [ ] 9. Пояснительная записка
 
@@ -35,3 +35,6 @@ order-events (пишет order), service-events (пишут inventory и deliver
 Отчёты: GET :8083/analytics/{daily,duration,products,delivery}.
 
 Ограничение: запись в БД и отправка события не атомарны (нет outbox).
+
+## Веб-интерфейс
+http://localhost:3000

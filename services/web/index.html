@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Управление заказами</title>
+<style>
+  body { font-family: sans-serif; max-width: 900px; margin: auto; padding: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+  input { width: 70px; } button { margin: 2px; }
+</style>
+<h1>Управление заказами</h1>
+<p id="message"></p>
+<h2>Склад</h2>
+<p>ID товара <input id="product" value="1"> Название <input id="name" value="Чай">
+Остаток <input id="available" value="10"> <button id="save">Сохранить</button></p>
+<table id="stock"></table>
+<h2>Заказы</h2>
+<p>ID клиента <input id="client" value="1"> ID товара <input id="item" value="1">
+Кол-во <input id="qty" value="1"> <button id="create">Создать заказ</button></p>
+<table id="orders"></table>
+<h2>Аналитика</h2>
+<div id="reports"></div>
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(path, method = "GET", body) {
+  const res = await fetch("/api/" + path, { method, body: body && JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "ошибка " + res.status);
+  return data;
+}
+
+// Выполняет действие, показывает ошибку и обновляет таблицы
+async function run(action) {
+  $("message").textContent = "";
+  try { await action(); } catch (e) { $("message").textContent = e.message; }
+  setTimeout(refresh, 1500);
+}
+
+function button(text, action) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = () => run(action);
+  return b;
+}
+
+// textContent защищает от вставки HTML из данных
+function table(element, head, rows) {
+  element.replaceChildren();
+  for (const cells of [head, ...rows]) {
+    const tr = element.insertRow();
+    for (const cell of cells) tr.insertCell().append(...[cell].flat());
+  }
+}
+
+function actions(order) {
+  const id = order._id, list = [];
+  const event = status => () => api(`delivery/shipments/${id}/events`, "POST", { status, place: "Брест" });
+  if (order.status === "RESERVED") list.push(button("Назначить курьера", async () => {
+    await api("delivery/executors", "POST", { id: "e1", name: "Курьер" }).catch(() => {});
+    await api("delivery/shipments", "POST", { orderId: id, executorId: "e1" });
+  }));
+  if (order.status === "ASSIGNED") list.push(button("Отгружен", event("SHIPPED")));
+  if (order.status === "SHIPPED") list.push(button("Доставлен", event("DELIVERED")));
+  if (["NEW", "RESERVED", "ASSIGNED"].includes(order.status))
+    list.push(button("Отменить", () => api(`order/orders/${id}/status`, "POST", { status: "CANCELLED" })));
+  return list;
+}
+
+async function refresh() {
+  try {
+    const stock = await api("inventory/stock");
+    table($("stock"), ["Товар", "Склад", "Доступно", "В резерве"],
+      stock.map(s => [String(s.productId), String(s.warehouseId), String(s.available), String(s.reserved)]));
+    const orders = await api("order/orders");
+    table($("orders"), ["Заказ", "Клиент", "Состав", "Статус", "История", "Действия"],
+      orders.reverse().map(o => [o._id.slice(-6), String(o.clientId),
+        o.items.map(i => `товар ${i.productId} × ${i.qty}`).join(", "), o.status,
+        o.history.map(h => h.status).join(" → "), actions(o)]));
+    const titles = { daily: "Заказы по дням", duration: "Среднее время выполнения, с",
+                     products: "Популярные товары", delivery: "Доставка" };
+    const blocks = [];
+    for (const [name, title] of Object.entries(titles)) {
+      const data = (await api("analytics/analytics/" + name)).data;
+      const h = document.createElement("h3"), t = document.createElement("table");
+      h.textContent = title;
+      if (data.length) table(t, Object.keys(data[0]), data.map(r => Object.values(r).map(v => String(v ?? "—"))));
+      blocks.push(h, t);
+    }
+    $("reports").replaceChildren(...blocks);
+  } catch (e) { $("message").textContent = e.message; }
+}
+
+$("save").onclick = () => run(async () => {
+  const id = Number($("product").value);
+  await api("inventory/products", "POST", { id, name: $("name").value }).catch(() => {});
+  await api("inventory/warehouses", "POST", { id: 1, address: "Основной склад" }).catch(() => {});
+  await api("inventory/stock", "PUT", { productId: id, warehouseId: 1, available: Number($("available").value) });
+});
+$("create").onclick = () => run(() => api("order/orders", "POST", {
+  clientId: Number($("client").value),
+  items: [{ productId: Number($("item").value), qty: Number($("qty").value) }]
+}));
+refresh();
+</script>
+</html>

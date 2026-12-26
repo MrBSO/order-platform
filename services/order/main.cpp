@@ -71,6 +71,11 @@ int main() {
         reply(res, 201, order);
     });
 
+    // Все заказы
+    server.Get("/orders", [&db](const httplib::Request&, httplib::Response& res) {
+        reply(res, 200, db.all());
+    });
+
     // Получить заказ вместе с историей
     server.Get(R"(/orders/([0-9a-f]{24}))", [&db](const httplib::Request& req, httplib::Response& res) {
         json order = db.find(req.matches[1].str());

@@ -74,3 +74,13 @@ services:
       KAFKA: kafka:9092
     depends_on: [kafka, clickhouse]
     restart: on-failure
+  web:
+    build:
+      context: ./services
+      args:
+        SERVICE: web
+        APT_MIRROR: ${APT_MIRROR:-}
+    init: true
+    ports: ["3000:8080"]
+    depends_on: [order-service, inventory-service, delivery-service, analytics-service]
+    restart: on-failure

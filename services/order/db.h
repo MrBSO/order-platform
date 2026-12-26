@@ -47,6 +47,25 @@ public:
         if (!ok) throw std::runtime_error(error.message);
     }
 
+    json all() {
+        bson_t* filter = bson_new();
+        mongoc_client_t* client = mongoc_client_pool_pop(pool);
+        mongoc_collection_t* col = mongoc_client_get_collection(client, "shop", "orders");
+        mongoc_cursor_t* cursor = mongoc_collection_find_with_opts(col, filter, nullptr, nullptr);
+        json result = json::array();
+        const bson_t* doc;
+        while (mongoc_cursor_next(cursor, &doc)) {
+            char* text = bson_as_relaxed_extended_json(doc, nullptr);
+            result.push_back(json::parse(text));
+            bson_free(text);
+        }
+        mongoc_cursor_destroy(cursor);
+        mongoc_collection_destroy(col);
+        mongoc_client_pool_push(pool, client);
+        bson_destroy(filter);
+        return result;
+    }
+
     // Возвращает null, если заказа нет
     json find(const std::string& id) {
         bson_t* filter = toBson({{"_id", id}});

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(web_service CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Threads REQUIRED)
+add_executable(service main.cpp)
+target_link_libraries(service cpp-httplib Threads::Threads)
