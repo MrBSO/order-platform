@@ -66,6 +66,27 @@ public:
         return result;
     }
 
+    // Новый состав: заказ возвращается в NEW, чтобы склад пересчитал резерв
+    bool changeItems(const std::string& id, const json& items, const json& entry) {
+        bson_t* filter = toBson({{"_id", id}, {"status", "RESERVED"}});
+        bson_t* update = toBson({{"$set", {{"items", items}, {"status", "NEW"}}},
+                                 {"$push", {{"history", entry}}}});
+        mongoc_client_t* client = mongoc_client_pool_pop(pool);
+        mongoc_collection_t* col = mongoc_client_get_collection(client, "shop", "orders");
+        bson_t reply;
+        bson_error_t error;
+        bool ok = mongoc_collection_update_one(col, filter, update, nullptr, &reply, &error);
+        bson_iter_t it;
+        bool changed = ok && bson_iter_init_find(&it, &reply, "modifiedCount") && bson_iter_as_int64(&it) == 1;
+        bson_destroy(&reply);
+        mongoc_collection_destroy(col);
+        mongoc_client_pool_push(pool, client);
+        bson_destroy(filter);
+        bson_destroy(update);
+        if (!ok) throw std::runtime_error(error.message);
+        return changed;
+    }
+
     // Возвращает null, если заказа нет
     json find(const std::string& id) {
         bson_t* filter = toBson({{"_id", id}});

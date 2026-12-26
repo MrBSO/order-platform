@@ -33,7 +33,9 @@ int main() {
         json row = {{"event_id", event["orderId"].get<std::string>() + "-" + event["status"].get<std::string>()},
                     {"order_id", event["orderId"]}, {"status", event["status"]}, {"event_time", event["at"]}};
         clickhouse("INSERT INTO order_events FORMAT JSONEachRow", row.dump());
-        if (event["status"] != "NEW") return;
+        if (event["status"] == "CHANGED")  // старый состав заменяется новым
+            clickhouse("DELETE FROM order_items WHERE order_id = '" + event["orderId"].get<std::string>() + "'");
+        else if (event["status"] != "NEW") return;
         std::string rows;
         for (const auto& item : event["items"])
             rows += json({{"order_id", event["orderId"]}, {"product_id", item["productId"]},

@@ -11,6 +11,10 @@
 </style>
 <h1>Управление заказами</h1>
 <p id="message"></p>
+<h2>Клиенты</h2>
+<p>ID <input id="clientId" value="1"> Имя <input id="clientName" value="Иван">
+Телефон <input id="phone" value="+375290000000"> <button id="addClient">Добавить клиента</button></p>
+<table id="clients"></table>
 <h2>Склад</h2>
 <p>ID товара <input id="product" value="1"> Название <input id="name" value="Чай">
 Остаток <input id="available" value="10"> <button id="save">Сохранить</button></p>
@@ -61,6 +65,12 @@ function actions(order) {
     await api("delivery/executors", "POST", { id: "e1", name: "Курьер" }).catch(() => {});
     await api("delivery/shipments", "POST", { orderId: id, executorId: "e1" });
   }));
+  if (order.status === "RESERVED") list.push(button("Изменить кол-во", async () => {
+    // Меняет количества: берёт новые значения по очереди для каждого товара
+    const items = order.items.map(i => ({ productId: i.productId,
+      qty: Number(prompt(`Товар ${i.productId}, новое количество`, i.qty) ?? i.qty) }));
+    await api(`order/orders/${id}/items`, "PUT", { items });
+  }));
   if (order.status === "ASSIGNED") list.push(button("Отгружен", event("SHIPPED")));
   if (order.status === "SHIPPED") list.push(button("Доставлен", event("DELIVERED")));
   if (["NEW", "RESERVED", "ASSIGNED"].includes(order.status))
@@ -70,6 +80,8 @@ function actions(order) {
 
 async function refresh() {
   try {
+    const clients = await api("order/clients");
+    table($("clients"), ["ID", "Имя", "Телефон"], clients.map(c => [String(c._id), c.name, c.phone]));
     const stock = await api("inventory/stock");
     table($("stock"), ["Товар", "Склад", "Доступно", "В резерве"],
       stock.map(s => [String(s.productId), String(s.warehouseId), String(s.available), String(s.reserved)]));
@@ -98,6 +110,9 @@ $("save").onclick = () => run(async () => {
   await api("inventory/warehouses", "POST", { id: 1, address: "Основной склад" }).catch(() => {});
   await api("inventory/stock", "PUT", { productId: id, warehouseId: 1, available: Number($("available").value) });
 });
+$("addClient").onclick = () => run(() => api("order/clients", "POST", {
+  id: Number($("clientId").value), name: $("clientName").value, phone: $("phone").value
+}));
 $("create").onclick = () => run(() => api("order/orders", "POST", {
   clientId: Number($("client").value),
   items: [{ productId: Number($("item").value), qty: Number($("qty").value) }]

@@ -38,3 +38,5 @@ order-events (пишет order), service-events (пишут inventory и deliver
 
 ## Веб-интерфейс
 http://localhost:3000
+
+Клиенты: POST/GET :8080/clients. Состав: PUT :8080/orders/{id}/items.

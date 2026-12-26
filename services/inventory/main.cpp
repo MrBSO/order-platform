@@ -140,7 +140,8 @@ int main() {
 
     consume("inventory-service", "order-events", [&db](const json& event) {
         std::string id = event["orderId"], status = event["status"];
-        if (status == "NEW") {
+        if (status == "CHANGED") closeReservation(db, id, false);
+        if (status == "NEW" || status == "CHANGED") {
             json result = reserve(db, id, event["items"]);
             if (!result.contains("exists"))
                 publish("service-events", id, {{"status", result.contains("error") ? "CANCELLED" : "RESERVED"}});

@@ -5,6 +5,7 @@
 #include <set>
 #include <string>
 #include "db.h"
+#include "../common/db.h"
 #include "../common/kafka.h"
 
 // Разрешённые переходы между статусами
@@ -49,7 +50,35 @@ bool validItems(const json& items) {
 int main() {
     const char* uri = std::getenv("MONGO_URI");
     Orders db(uri ? uri : "mongodb://localhost:27017");
+    Db clients(uri ? uri : "mongodb://localhost:27017");
     httplib::Server server;
+
+    server.Post("/clients", [&clients](const httplib::Request& req, httplib::Response& res) {
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object() || !body.contains("id") || !body["id"].is_number_integer() ||
+            !body.contains("name") || !body["name"].is_string() ||
+            !body.contains("phone") || !body["phone"].is_string())
+            return reply(res, 400, {{"error", "нужны id, name и phone"}});
+        json client = {{"_id", body["id"]}, {"name", body["name"]}, {"phone", body["phone"]}};
+        if (!clients.insert("clients", client)) return reply(res, 409, {{"error", "клиент уже есть"}});
+        reply(res, 201, client);
+    });
+
+    server.Get("/clients", [&clients](const httplib::Request&, httplib::Response& res) {
+        reply(res, 200, clients.find("clients"));
+    });
+
+    // Изменить состав заказа
+    server.Put(R"(/orders/([0-9a-f]{24})/items)", [&db](const httplib::Request& req, httplib::Response& res) {
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object() || !body.contains("items") || !validItems(body["items"]))
+            return reply(res, 400, {{"error", "нужны items[{productId, qty}]"}});
+        std::string id = req.matches[1].str();
+        if (!db.changeItems(id, body["items"], entry("NEW")))
+            return reply(res, 409, {{"error", "состав меняется только в статусе RESERVED"}});
+        publish("order-events", id, {{"status", "CHANGED"}, {"items", body["items"]}});
+        reply(res, 200, db.find(id));
+    });
 
     // Ответы склада и доставки меняют статус заказа
     consume("order-service", "service-events", [&db](const json& event) {
@@ -57,12 +86,14 @@ int main() {
     });
 
     // Создать заказ
-    server.Post("/orders", [&db](const httplib::Request& req, httplib::Response& res) {
+    server.Post("/orders", [&db, &clients](const httplib::Request& req, httplib::Response& res) {
         json body = json::parse(req.body, nullptr, false);
         if (!body.is_object() || !body.contains("clientId") || !body.contains("items") ||
             !validItems(body["items"]))
             return reply(res, 400, {{"error", "нужны clientId и items"}});
 
+        if (!body["clientId"].is_number_integer() || clients.find("clients", {{"_id", body["clientId"]}}).empty())
+            return reply(res, 404, {{"error", "клиент не найден"}});
         json order = {{"_id", Orders::newId()}, {"clientId", body["clientId"]},
                       {"items", body["items"]}, {"status", "NEW"},
                       {"history", json::array({entry("NEW")})}};
