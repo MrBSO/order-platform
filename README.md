@@ -7,7 +7,7 @@
 - [x] 2. Архитектура и границы сервисов
 - [x] 3. Структура баз данных
 - [ ] 4. Backend-сервисы (начат order-service)
-- [ ] 5. События Kafka и ClickHouse
+- [x] 5. События Kafka и ClickHouse
 - [ ] 6. Frontend
 - [ ] 7. Контейнеризация
 - [ ] 8. Испытания и отказы
@@ -29,3 +29,9 @@ POST /reservations, DELETE /reservations/{id заказа}.
 
 ## delivery-service (порт 8082)
 POST /executors, POST /shipments, GET /shipments/{id}, POST /shipments/{id}/events.
+
+## События Kafka
+order-events (пишет order), service-events (пишут inventory и delivery).
+Отчёты: GET :8083/analytics/{daily,duration,products,delivery}.
+
+Ограничение: запись в БД и отправка события не атомарны (нет outbox).

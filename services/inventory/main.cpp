@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <string>
 #include "../common/db.h"
+#include "../common/kafka.h"
 
 void reply(httplib::Response& res, int code, const json& body) {
     res.status = code;
@@ -21,6 +22,54 @@ void giveBack(Db& db, const json& items) {
         db.update("stock", {{"productId", item["productId"]}, {"warehouseId", item["warehouseId"]}},
                   {{"$inc", {{"available", qty}, {"reserved", -qty}}}});
     }
+}
+
+// Резервирует все товары заказа или ничего
+json reserve(Db& db, const std::string& id, const json& items) {
+    if (!db.insert("reservations", {{"_id", id}, {"status", "PENDING"}}))
+        return {{"error", "для заказа уже есть резерв"}, {"exists", true}};
+
+    json taken = json::array();
+    for (const auto& item : items) {
+        int qty = item["qty"];
+        bool found = false;
+        for (const auto& row : db.find("stock", {{"productId", item["productId"]}})) {
+            // Условие и изменение выполняются атомарно: в минус уйти нельзя
+            if (db.update("stock",
+                          {{"productId", item["productId"]}, {"warehouseId", row["warehouseId"]},
+                           {"available", {{"$gte", qty}}}},
+                          {{"$inc", {{"available", -qty}, {"reserved", qty}}}})) {
+                taken.push_back({{"productId", item["productId"]},
+                                 {"warehouseId", row["warehouseId"]}, {"qty", qty}});
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            giveBack(db, taken);
+            db.remove("reservations", {{"_id", id}});
+            return {{"error", "не хватает товара"}, {"productId", item["productId"]}};
+        }
+    }
+    db.update("reservations", {{"_id", id}}, {{"$set", {{"status", "ACTIVE"}, {"items", taken}}}});
+    return {{"orderId", id}, {"items", taken}};
+}
+
+// Снимает резерв: при отмене товар возвращается, при отгрузке списывается
+bool closeReservation(Db& db, const std::string& id, bool shipped) {
+    // Только один обработчик сможет перевести резерв из ACTIVE
+    if (!db.update("reservations", {{"_id", id}, {"status", "ACTIVE"}}, {{"$set", {{"status", "CLOSING"}}}}))
+        return false;
+    json items = db.find("reservations", {{"_id", id}})[0]["items"];
+    if (!shipped) giveBack(db, items);
+    else
+        for (const auto& item : items) {
+            int qty = item["qty"];
+            db.update("stock", {{"productId", item["productId"]}, {"warehouseId", item["warehouseId"]}},
+                      {{"$inc", {{"reserved", -qty}}}});
+        }
+    db.remove("reservations", {{"_id", id}});
+    return true;
 }
 
 int main() {
@@ -78,45 +127,26 @@ int main() {
         if (!valid) return reply(res, 400, {{"error", "нужны orderId и items[{productId, qty}]"}});
 
         std::string id = body["orderId"];
-        if (!db.insert("reservations", {{"_id", id}, {"status", "PENDING"}}))
-            return reply(res, 409, {{"error", "для заказа уже есть резерв"}});
-
-        json taken = json::array();
-        for (const auto& item : body["items"]) {
-            int qty = item["qty"];
-            bool found = false;
-            for (const auto& row : db.find("stock", {{"productId", item["productId"]}})) {
-                // Условие и изменение выполняются атомарно: в минус уйти нельзя
-                if (db.update("stock",
-                              {{"productId", item["productId"]}, {"warehouseId", row["warehouseId"]},
-                               {"available", {{"$gte", qty}}}},
-                              {{"$inc", {{"available", -qty}, {"reserved", qty}}}})) {
-                    taken.push_back({{"productId", item["productId"]},
-                                     {"warehouseId", row["warehouseId"]}, {"qty", qty}});
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                giveBack(db, taken);
-                db.remove("reservations", {{"_id", id}});
-                return reply(res, 409, {{"error", "не хватает товара"}, {"productId", item["productId"]}});
-            }
-        }
-        db.update("reservations", {{"_id", id}}, {{"$set", {{"status", "ACTIVE"}, {"items", taken}}}});
-        reply(res, 201, {{"orderId", id}, {"items", taken}});
+        json result = reserve(db, id, body["items"]);
+        reply(res, result.contains("error") ? 409 : 201, result);
     });
 
     // Отменить резерв
     server.Delete(R"(/reservations/([0-9a-f]{24}))", [&db](const httplib::Request& req, httplib::Response& res) {
         std::string id = req.matches[1].str();
-        // Только один запрос сможет перевести резерв из ACTIVE
-        if (!db.update("reservations", {{"_id", id}, {"status", "ACTIVE"}},
-                       {{"$set", {{"status", "RELEASING"}}}}))
-            return reply(res, 404, {{"error", "активного резерва нет"}});
-        giveBack(db, db.find("reservations", {{"_id", id}})[0]["items"]);
-        db.remove("reservations", {{"_id", id}});
+        if (!closeReservation(db, id, false)) return reply(res, 404, {{"error", "активного резерва нет"}});
         reply(res, 200, {{"released", id}});
+    });
+
+    consume("inventory-service", "order-events", [&db](const json& event) {
+        std::string id = event["orderId"], status = event["status"];
+        if (status == "NEW") {
+            json result = reserve(db, id, event["items"]);
+            if (!result.contains("exists"))
+                publish("service-events", id, {{"status", result.contains("error") ? "CANCELLED" : "RESERVED"}});
+        } else if (status == "CANCELLED" || status == "SHIPPED") {
+            closeReservation(db, id, status == "SHIPPED");
+        }
     });
 
     return server.listen("0.0.0.0", 8080) ? 0 : 1;

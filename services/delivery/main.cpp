@@ -3,6 +3,7 @@
 #include <ctime>
 #include <string>
 #include "../common/db.h"
+#include "../common/kafka.h"
 
 void reply(httplib::Response& res, int code, const json& body) {
     res.status = code;
@@ -38,6 +39,7 @@ int main() {
         json shipment = {{"_id", body["orderId"]}, {"executorId", body["executorId"]},
                          {"status", "ASSIGNED"}, {"events", json::array()}};
         if (!db.insert("shipments", shipment)) return reply(res, 409, {{"error", "отправление уже есть"}});
+        publish("service-events", body["orderId"], {{"status", "ASSIGNED"}});
         reply(res, 201, shipment);
     });
 
@@ -59,7 +61,14 @@ int main() {
         if (!db.update("shipments", {{"_id", id}, {"status", from}},
                        {{"$set", {{"status", body["status"]}}}, {"$push", {{"events", event}}}}))
             return reply(res, 409, {{"error", "нет отправления в статусе " + from}});
+        publish("service-events", id, {{"status", body["status"]}});
         reply(res, 200, db.find("shipments", {{"_id", id}})[0]);
+    });
+
+    // Отменённый заказ не доставляем
+    consume("delivery-service", "order-events", [&db](const json& event) {
+        if (event["status"] == "CANCELLED")
+            db.remove("shipments", {{"_id", event["orderId"]}, {"status", "ASSIGNED"}});
     });
 
     return server.listen("0.0.0.0", 8080) ? 0 : 1;
